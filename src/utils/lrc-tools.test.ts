@@ -11,6 +11,7 @@ import {
     removeEmptyLines,
     removeTags,
     repairTimeline,
+    repairTimestampSyntax,
     replaceText,
     splitTranslation,
     splitTranslationWithStats,
@@ -468,5 +469,49 @@ describe("LRC tools", () => {
         expect(convertLyricsCase("[ti: My Song]\n[ar: DJ]\n[00:01.000]in the dark", "title", true, true)).toBe(
             "[ti: My Song]\n[ar: DJ]\n[00:01.000]In the Dark",
         );
+    });
+
+    it("mechanically repairs missing brackets, fullwidth punctuation, bare fractional timestamps, and broken word tags", () => {
+        const broken = [
+            "【ti：测试歌曲】",
+            "[ar: 歌手名",
+            "[00:01.234 Missing right bracket",
+            "00:04.567]Missing left bracket",
+            "00:08,900 Bare fractional timestamp",
+            "【00：12，345】全角括号与逗号",
+            "(00:15:678)圆括号与冒号毫秒",
+            "[01:02:03.456]小时格式转换",
+            "[[00:18.000]]重复方括号",
+            "［００：２１．５００］全角数字",
+            "<00:25.000你＜00：25，400＞好00:25.900>",
+            "Meet me at 12:30 tonight",
+        ].join("\n");
+
+        const repaired = repairTimestampSyntax(broken);
+        expect(repaired.fixedCount).toBeGreaterThanOrEqual(10);
+        expect(repaired.text.split("\n")).toEqual([
+            "[ti:测试歌曲]",
+            "[ar:歌手名]",
+            "[00:01.234]Missing right bracket",
+            "[00:04.567]Missing left bracket",
+            "[00:08.900]Bare fractional timestamp",
+            "[00:12.345]全角括号与逗号",
+            "[00:15.678]圆括号与冒号毫秒",
+            "[62:03.456]小时格式转换",
+            "[00:18.000]重复方括号",
+            "[00:21.500]全角数字",
+            "[00:25.000]<00:25.000>你<00:25.400>好<00:25.900>",
+            "Meet me at 12:30 tonight",
+        ]);
+
+        const fullRepair = repairTimeline(
+            "[00:05.000 Missing right\n00:02.000]Missing left",
+            options,
+        );
+        expect(fullRepair.syntaxFixedCount).toBe(2);
+        expect(fullRepair.text.split("\r\n")).toEqual([
+            "[00:02.000]Missing left",
+            "[00:05.000]Missing right",
+        ]);
     });
 });

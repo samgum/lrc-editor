@@ -631,7 +631,9 @@
         "overwritePrecision": "タイムスタンプ精度",
         "overwritePrecisionDefault": "デフォルト (%d 桁)",
         "overwritePrecision2": "2桁 (.00)",
-        "overwritePrecision3": "3桁 (.000)"
+        "overwritePrecision3": "3桁 (.000)",
+        "timelineFixSyntax": "欠けた括弧・記号を自動修復",
+        "timelineSyntaxStats": "記号修復 %fixed 件"
     },
     "about": {
         "title": "LRC Editor について",

@@ -460,7 +460,196 @@ export const overwriteLyrics = (
 
 export type DuplicateTimestampStrategy = "dedupe-exact" | "merge-inline" | "nudge" | "keep";
 
+export interface TimestampSyntaxRepairResult {
+    text: string;
+    fixedCount: number;
+}
+
+const fullwidthDigitsAndPunctuation = (raw: string): string =>
+    raw
+        .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+        .replace(/[：∶]/g, ":")
+        .replace(/[，,．。]/g, ".")
+        .replace(/\s+/g, "");
+
+const formatNormalizedTimestampBody = (rawBody: string): string | null => {
+    const cleaned = fullwidthDigitsAndPunctuation(rawBody);
+    // Case 1: hh:mm:ss.fff
+    const hmsMatch = /^(\d{1,2}):(\d{1,2}):(\d{2})(?:\.(\d{1,3}))$/.exec(cleaned);
+    if (hmsMatch) {
+        const hours = Number.parseInt(hmsMatch[1], 10);
+        const minutes = Number.parseInt(hmsMatch[2], 10);
+        const seconds = Number.parseInt(hmsMatch[3], 10);
+        if (minutes >= 60 || seconds >= 60) return null;
+        const totalMinutes = hours * 60 + minutes;
+        const frac = hmsMatch[4];
+        return `${String(totalMinutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${frac}`;
+    }
+    // Case 2: mm:ss:ff(f) (colon used instead of decimal point)
+    const colonFracMatch = /^(\d{1,3}):(\d{2}):(\d{2,3})$/.exec(cleaned);
+    if (colonFracMatch) {
+        const minutes = Number.parseInt(colonFracMatch[1], 10);
+        const seconds = Number.parseInt(colonFracMatch[2], 10);
+        if (seconds >= 60) return null;
+        return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}.${colonFracMatch[3]}`;
+    }
+    // Case 3: mm:ss(.fff)
+    const msMatch = /^(\d{1,3}):(\d{1,2})(?:\.(\d{1,3}))?$/.exec(cleaned);
+    if (msMatch) {
+        const minutes = Number.parseInt(msMatch[1], 10);
+        const seconds = Number.parseInt(msMatch[2], 10);
+        if (seconds >= 60) return null;
+        const frac = msMatch[3];
+        const base = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+        return frac === undefined ? `${base}.00` : `${base}.${frac}`;
+    }
+    return null;
+};
+
+const metadataKeyPattern =
+    /^\s*[[【［(（{「]?\s*(ti|title|ar|artist|al|album|au|author|by|offset|length|re|ve|tool)\s*[:：]\s*(.*?)\s*[\]】］)）}」]?\s*$/i;
+
+const timeBodyPattern =
+    "(?:[0-9０-９]{1,2}\\s*[:：∶]\\s*[0-9０-９]{2}\\s*[:：∶]\\s*[0-9０-９]{2}\\s*[.,，．。]\\s*[0-9０-９]{1,3}|[0-9０-９]{1,3}\\s*[:：∶]\\s*[0-9０-９]{1,2}(?:\\s*[:：∶.,，．。]\\s*[0-9０-９]{1,3})?)";
+
+const leadingBracketedTimePattern = new RegExp(
+    `^\\s*([[【［(（{「]+)\\s*(${timeBodyPattern})\\s*([\\]】］)）}」>＞》]*)`,
+);
+
+const leadingMissingLeftTimePattern = new RegExp(
+    `^\\s*(${timeBodyPattern})\\s*([\\]】］]+)`,
+);
+
+const leadingBareFractionalTimePattern =
+    /^\s*((?:[0-9０-９]{1,2}\s*[:：∶]\s*)?[0-9０-９]{1,3}\s*[:：∶]\s*[0-9０-９]{2}\s*[.,，．。]\s*[0-9０-９]{1,3})(?=$|\s|[[【［<＜《]|\P{ASCII})/u;
+
+const inlineWordTagPattern = new RegExp(
+    `([<＜《]+)\\s*(${timeBodyPattern})\\s*([>＞》\\]】］]*)|([[【［])\\s*(${timeBodyPattern})\\s*([>＞》]+)|(?<![0-9０-９:：∶])((?:[0-9０-９]{1,2}\\s*[:：∶]\\s*)?[0-9０-９]{1,3}\\s*[:：∶]\\s*[0-9０-９]{2}\\s*[.,，．。]\\s*[0-9０-９]{1,3})\\s*([>＞》]+)`,
+    "g",
+);
+
+export const repairTimestampSyntax = (sourceText: string): TimestampSyntaxRepairResult => {
+    const lineEnding = sourceText.includes("\r\n") ? "\r\n" : "\n";
+    const lines = sourceText.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/u);
+    let fixedCount = 0;
+
+    const repairedLines = lines.map((rawLine) => {
+        if (!rawLine.trim() || rawLine.includes("-->")) return rawLine;
+
+        // 1. Repair broken metadata brackets/colons (e.g. 【ti：歌名】 or [ar:歌手)
+        const trimmedLine = rawLine.trim();
+        if (
+            /^[[【［(（{「]/.test(trimmedLine)
+            && !/^\[\s*(?:ti|title|ar|artist|al|album|au|author|by|offset|length|re|ve|tool):[^\]]*\]$/i.test(
+                trimmedLine,
+            )
+        ) {
+            const metaMatch = metadataKeyPattern.exec(trimmedLine);
+            if (metaMatch) {
+                const normalizedMeta = `[${metaMatch[1].toLowerCase()}:${metaMatch[2]}]`;
+                if (normalizedMeta !== rawLine) fixedCount += 1;
+                return normalizedMeta;
+            }
+        }
+
+        // 2. Iteratively repair leading line timestamps (missing left/right brackets, fullwidth symbols, bare fractional timestamps)
+        let cursor = rawLine;
+        const prefixTags: string[] = [];
+        let lineTouched = false;
+
+        while (true) {
+            const bracketMatch = leadingBracketedTimePattern.exec(cursor);
+            if (bracketMatch) {
+                const open = bracketMatch[1];
+                const body = bracketMatch[2];
+                const normalizedBody = formatNormalizedTimestampBody(body);
+                const isSoftBracket = /^[(（{「]+$/.test(open);
+                const hasValidSoftShape = !isSoftBracket || /[:：∶][0-9０-９]{2}/.test(body);
+                if (normalizedBody && hasValidSoftShape) {
+                    const canonicalTag = `[${normalizedBody}]`;
+                    if (bracketMatch[0] !== canonicalTag) {
+                        lineTouched = true;
+                    }
+                    prefixTags.push(canonicalTag);
+                    cursor = cursor.slice(bracketMatch[0].length);
+                    continue;
+                }
+            }
+
+            const missingLeftMatch = leadingMissingLeftTimePattern.exec(cursor);
+            if (missingLeftMatch) {
+                const normalizedBody = formatNormalizedTimestampBody(missingLeftMatch[1]);
+                if (normalizedBody) {
+                    prefixTags.push(`[${normalizedBody}]`);
+                    lineTouched = true;
+                    cursor = cursor.slice(missingLeftMatch[0].length);
+                    continue;
+                }
+            }
+
+            const bareMatch = leadingBareFractionalTimePattern.exec(cursor);
+            if (bareMatch) {
+                const normalizedBody = formatNormalizedTimestampBody(bareMatch[1]);
+                if (normalizedBody) {
+                    prefixTags.push(`[${normalizedBody}]`);
+                    lineTouched = true;
+                    cursor = cursor.slice(bareMatch[0].length).replace(/^[ \t]+(?=\S)/, "");
+                    continue;
+                }
+            }
+
+            break;
+        }
+
+        // 3. Repair inline Enhanced LRC word tags (<mm:ss.xxx>, ＜mm：ss，xxx＞, <mm:ss.xxx, mm:ss.xxx>)
+        let body = cursor;
+        if (/[<＜《>＞》]/.test(body)) {
+            const repairedBody = body.replace(
+                inlineWordTagPattern,
+                (
+                    full,
+                    _open1: string | undefined,
+                    body1: string | undefined,
+                    _close1: string | undefined,
+                    _open2: string | undefined,
+                    body2: string | undefined,
+                    _close2: string | undefined,
+                    body3: string | undefined,
+                ) => {
+                    const candidate = body1 ?? body2 ?? body3 ?? "";
+                    const normalized = formatNormalizedTimestampBody(candidate);
+                    if (!normalized) return full;
+                    const canonical = `<${normalized}>`;
+                    if (canonical !== full) lineTouched = true;
+                    return canonical;
+                },
+            );
+            body = repairedBody;
+        }
+
+        // 4. If a word-timed line starts directly with <mm:ss.xxx> without leading [mm:ss.xxx], prepend line tag
+        if (prefixTags.length === 0) {
+            const leadingWordMatch = /^\s*<(\d{2,3}:\d{2}\.\d{1,3})>/.exec(body);
+            if (leadingWordMatch) {
+                prefixTags.push(`[${leadingWordMatch[1]}]`);
+                body = body.trimStart();
+                lineTouched = true;
+            }
+        }
+
+        const resultLine = prefixTags.length > 0 ? `${prefixTags.join("")}${body}` : body;
+        if (lineTouched || resultLine !== rawLine) fixedCount += 1;
+        return resultLine;
+    });
+
+    return {
+        text: repairedLines.join(lineEnding),
+        fixedCount,
+    };
+};
+
 export interface TimelineRepairOptions {
+    fixSyntax?: boolean;
     expandMultiTimestamps?: boolean;
     sortChronologically?: boolean;
     duplicateStrategy?: DuplicateTimestampStrategy;
@@ -470,6 +659,7 @@ export interface TimelineRepairOptions {
 
 export interface TimelineRepairResult {
     text: string;
+    syntaxFixedCount: number;
     expandedCount: number;
     reorderedCount: number;
     duplicateResolvedCount: number;
@@ -481,13 +671,19 @@ export const repairTimeline = (
     formatOptions: IFormatOptions,
     repairOptions: TimelineRepairOptions = {},
 ): TimelineRepairResult => {
+    const fixSyntax = repairOptions.fixSyntax ?? true;
     const expandMultiTimestamps = repairOptions.expandMultiTimestamps ?? true;
     const sortChronologically = repairOptions.sortChronologically ?? true;
     const duplicateStrategy = repairOptions.duplicateStrategy ?? "dedupe-exact";
     const inlineSeparator = repairOptions.inlineSeparator ?? " / ";
     const trimSpaces = repairOptions.trimSpaces ?? true;
 
-    const rawLines = sourceText.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/u);
+    const syntaxRepaired = fixSyntax
+        ? repairTimestampSyntax(sourceText)
+        : { text: sourceText, fixedCount: 0 };
+    const syntaxFixedCount = syntaxRepaired.fixedCount;
+
+    const rawLines = syntaxRepaired.text.replace(/^\uFEFF/, "").split(/\r\n|\n|\r/u);
     const singleTimeTag = /^\[\s*(\d{1,3}):(\d{1,2}(?:[:.]\d{1,3})?)\s*\]/;
     const infoTag = /^\[\s*([A-Za-z][A-Za-z0-9_-]{0,31})\s*:(.*?)\]\s*$/;
     const info = new Map<string, string>();
@@ -658,6 +854,7 @@ export const repairTimeline = (
 
     return {
         text: stringify({ info, lyric: finalLyric }, formatOptions),
+        syntaxFixedCount,
         expandedCount,
         reorderedCount,
         duplicateResolvedCount,

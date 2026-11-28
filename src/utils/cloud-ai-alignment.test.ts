@@ -142,6 +142,35 @@ describe("cloud-ai-alignment", () => {
         expect(parsed.document.lines[1].words[1].startMs).toBe(1950);
     });
 
+    it("auto-repairs malformed brackets and punctuation in AI line and word outputs", () => {
+        const messyAiLine = [
+            "[00:01.200 Line one",
+            "00:05.400]Line two",
+            "【00：09，600】Line three",
+            "00:14.800 Line four",
+        ].join("\n");
+        const parsedLine = parseCloudLineAlignment(
+            messyAiLine,
+            "Line one\nLine two\nLine three\nLine four",
+            3,
+        );
+        expect(parsedLine.lrc.split("\n")).toEqual([
+            "[00:01.200]Line one",
+            "[00:05.400]Line two",
+            "[00:09.600]Line three",
+            "[00:14.800]Line four",
+        ]);
+
+        const messyAiWord = [
+            "<00:01.000你＜00：01，400＞好00:01.900>",
+            "[00:05.000 <00:05.000>世<00:05.500界<00:06.000>",
+        ].join("\n");
+        const parsedWord = parseCloudWordAlignment(messyAiWord, "你好\n世界", undefined, 3);
+        expect(parsedWord.document.lines).toHaveLength(2);
+        expect(parsedWord.document.lines[0].words.map((w) => w.text)).toEqual(["你", "好"]);
+        expect(parsedWord.document.lines[1].words.map((w) => w.text)).toEqual(["世", "界"]);
+    });
+
     it("injects {lyrics} into default and custom prompts", () => {
         expect(buildAlignmentPrompt("line", "Line A")).toContain("Line A");
         expect(DEFAULT_LINE_ALIGN_PROMPT).toContain("{lyrics}");

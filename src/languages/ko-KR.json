@@ -631,7 +631,9 @@
         "overwritePrecision": "타임스탬프 정밀도",
         "overwritePrecisionDefault": "기본값 (%d자리)",
         "overwritePrecision2": "2자리 (.00)",
-        "overwritePrecision3": "3자리 (.000)"
+        "overwritePrecision3": "3자리 (.000)",
+        "timelineFixSyntax": "누락된 괄호 및 기호 자동 복구",
+        "timelineSyntaxStats": "구문 복구 %fixed건"
     },
     "about": {
         "title": "LRC Editor 정보",

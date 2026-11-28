@@ -631,7 +631,9 @@
         "overwritePrecision": "时间轴精度",
         "overwritePrecisionDefault": "跟随默认（%d 位）",
         "overwritePrecision2": "两位轴（.00）",
-        "overwritePrecision3": "三位轴（.000）"
+        "overwritePrecision3": "三位轴（.000）",
+        "timelineFixSyntax": "自动补全缺失括号与规范符号",
+        "timelineSyntaxStats": "修复括号/符号 %fixed 处"
     },
     "about": {
         "title": "关于 LRC Editor",

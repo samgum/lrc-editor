@@ -12,6 +12,7 @@ import {
 } from "./advanced-lyrics.js";
 import { type CloudAiProvider, loadEncryptedApiKey } from "./ai-key-vault.js";
 import type { LocalAlignmentProgress } from "./local-ai-alignment.js";
+import { repairTimestampSyntax } from "./lrc-tools.js";
 
 export type AiEngineMode = "cloud" | "local";
 export type CloudAiTaskMode = "line" | "transcribe" | "word-beta";
@@ -777,7 +778,7 @@ export const stripModelCodeFences = (raw: string): string => {
 };
 
 export const parseModelTimestampCues = (rawOutput: string): ParsedCue[] => {
-    const cleaned = stripModelCodeFences(rawOutput);
+    const cleaned = repairTimestampSyntax(stripModelCodeFences(rawOutput)).text;
     const lines = cleaned.split("\n");
     const cues: ParsedCue[] = [];
     let skipUntil = 0;
@@ -1052,7 +1053,7 @@ export const parseCloudWordAlignment = (
     lyrics: readonly ILyric[];
     validation: CloudAlignmentValidation;
 } => {
-    const cleaned = stripModelCodeFences(rawOutput);
+    const cleaned = repairTimestampSyntax(stripModelCodeFences(rawOutput)).text;
     const candidateLines = cleaned
         .split("\n")
         .map((line) => line.trim())

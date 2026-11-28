@@ -145,6 +145,7 @@ export const Tools: React.FC<{
     const [splitTarget, setSplitTarget] = useState<SplitTranslationTarget>("both");
 
     // Timeline repair state
+    const [fixTimelineSyntax, setFixTimelineSyntax] = useState(true);
     const [expandMulti, setExpandMulti] = useState(true);
     const [sortChrono, setSortChrono] = useState(true);
     const [dupStrategy, setDupStrategy] = useState<DuplicateTimestampStrategy>("dedupe-exact");
@@ -331,17 +332,23 @@ export const Tools: React.FC<{
             }
             if (tool === "timeline-fix") {
                 const result = repairTimeline(source, prefState, {
+                    fixSyntax: fixTimelineSyntax,
                     expandMultiTimestamps: expandMulti,
                     sortChronologically: sortChrono,
                     duplicateStrategy: dupStrategy,
                     trimSpaces: trimTimelineSpaces,
                 });
+                const stats = lang.tools.timelineStats
+                    .replace("%expanded", String(result.expandedCount))
+                    .replace("%reordered", String(result.reorderedCount))
+                    .replace("%deduped", String(result.duplicateResolvedCount));
                 return {
                     text: result.text,
-                    statusBadge: lang.tools.timelineStats
-                        .replace("%expanded", String(result.expandedCount))
-                        .replace("%reordered", String(result.reorderedCount))
-                        .replace("%deduped", String(result.duplicateResolvedCount)),
+                    statusBadge: result.syntaxFixedCount > 0
+                        ? `${
+                            lang.tools.timelineSyntaxStats.replace("%fixed", String(result.syntaxFixedCount))
+                        } · ${stats}`
+                        : stats,
                 };
             }
             if (tool === "convert") {
@@ -450,6 +457,7 @@ export const Tools: React.FC<{
         expandMulti,
         findText,
         fixPronoun,
+        fixTimelineSyntax,
         keepAlbumTitle,
         lang.tools,
         multiplier,
@@ -777,6 +785,11 @@ export const Tools: React.FC<{
 
                 {tool === "timeline-fix" && (
                     <>
+                        <ToggleOption
+                            label={lang.tools.timelineFixSyntax}
+                            checked={fixTimelineSyntax}
+                            onChange={setFixTimelineSyntax}
+                        />
                         <ToggleOption
                             label={lang.tools.timelineExpandMulti}
                             checked={expandMulti}

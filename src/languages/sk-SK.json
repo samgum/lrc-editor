@@ -631,7 +631,9 @@
         "overwritePrecision": "Timestamp precision",
         "overwritePrecisionDefault": "Default (%d digits)",
         "overwritePrecision2": "2 digits (.00)",
-        "overwritePrecision3": "3 digits (.000)"
+        "overwritePrecision3": "3 digits (.000)",
+        "timelineFixSyntax": "Auto-fix missing brackets & punctuation",
+        "timelineSyntaxStats": "Fixed syntax %fixed"
     },
     "about": {
         "title": "O LRC Editor",
