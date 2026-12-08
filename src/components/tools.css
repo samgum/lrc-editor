@@ -33,25 +33,29 @@
     border-radius: 9px;
 }
 
-.tools-tabs button {
+.tools-tabs a, .tools-tabs button {
     flex: 0 0 auto;
     padding: 0.42rem 0.75rem;
     color: var(--text-secondary-color);
     border-radius: 6px;
     font-size: 0.84rem;
     font-weight: 550;
+    text-decoration: none;
     transition:
         color var(--transition-duration) var(--ease-standard),
         background-color var(--transition-duration) var(--ease-standard),
         box-shadow var(--transition-duration) var(--ease-standard);
 }
 
-.tools-tabs button:hover, .tools-tabs button:focus-visible {
+.tools-tabs a:hover,
+.tools-tabs a:focus-visible,
+.tools-tabs button:hover,
+.tools-tabs button:focus-visible {
     color: var(--theme-foreground-color);
     background: rgba(var(--theme-rgb), 0.08);
 }
 
-.tools-tabs button[aria-pressed="true"] {
+.tools-tabs a[aria-current="page"], .tools-tabs button[aria-pressed="true"] {
     color: var(--theme-contrast-color);
     font-weight: 650;
     background: var(--theme-color);

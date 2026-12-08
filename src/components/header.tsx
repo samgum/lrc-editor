@@ -7,7 +7,7 @@ import { ThemeMode } from "../hooks/usePref.js";
 import { InputAction } from "../utils/input-action.js";
 import { shouldIgnoreGlobalShortcut } from "../utils/is-keyboard-element.js";
 import { getMatchedAction } from "../utils/keybindings.js";
-import { prependHash } from "../utils/router.js";
+import { isToolsRoute, prependHash } from "../utils/router.js";
 import { appContext } from "./app.context.js";
 import {
     BrandSVG,
@@ -77,7 +77,9 @@ export const Header: React.FC = () => {
                         className="app-tab"
                         title={item.label}
                         href={prependHash(item.path)}
-                        aria-current={path === item.path ? "page" : undefined}
+                        aria-current={(item.path === ROUTER.tools ? isToolsRoute(path) : path === item.path)
+                            ? "page"
+                            : undefined}
                         key={item.path}
                     >
                         {item.icon}

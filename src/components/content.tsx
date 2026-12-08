@@ -18,7 +18,7 @@ import {
     toLineLrc,
 } from "../utils/advanced-lyrics.js";
 import { stringifyLrc } from "../utils/lrc-format.js";
-import { prependHash } from "../utils/router.js";
+import { isToolsRoute, parseToolsRoute, prependHash } from "../utils/router.js";
 import { hexToRgb, themeContrastColor, themeForegroundPalette } from "../utils/theme-color.js";
 import { parseWordEditorSource } from "../utils/word-source.js";
 import { classifyWorkspaceFiles, droppedMediaFilePubSub } from "../utils/workspace-drop.js";
@@ -530,8 +530,26 @@ export const Content: React.FC = () => {
         document.documentElement.style.setProperty("--theme-contrast-color", themeContrastColor(rgb));
     }, [prefState.themeColor]);
 
+    const routePath = path.slice(1);
+    const toolsRoute = parseToolsRoute(routePath);
+    const scrollKey = isToolsRoute(routePath) ? prependHash(ROUTER.tools) : path;
+
     const content = ((): JSX.Element => {
-        switch (path.slice(1)) {
+        if (toolsRoute.matched) {
+            return (
+                <LazyTools
+                    state={lrcState}
+                    dispatch={lrcDispatch}
+                    advancedDocument={advancedState.document}
+                    routeTool={toolsRoute.tool}
+                    onTextApplied={reconcileBasicText}
+                    onConversionApplied={(document) =>
+                        advancedDispatch({ type: AdvancedActionType.load, payload: document })}
+                />
+            );
+        }
+
+        switch (routePath) {
             case ROUTER.editor: {
                 return (
                     <LazyEditor
@@ -618,19 +636,6 @@ export const Content: React.FC = () => {
                 return <LazyPreferences />;
             }
 
-            case ROUTER.tools: {
-                return (
-                    <LazyTools
-                        state={lrcState}
-                        dispatch={lrcDispatch}
-                        advancedDocument={advancedState.document}
-                        onTextApplied={reconcileBasicText}
-                        onConversionApplied={(document) =>
-                            advancedDispatch({ type: AdvancedActionType.load, payload: document })}
-                    />
-                );
-            }
-
             case ROUTER.keybindings: {
                 return <LazyKeyBindings />;
             }
@@ -674,7 +679,7 @@ export const Content: React.FC = () => {
                 }
             >
                 {content}
-                <WorkspaceScroll path={path} positions={scrollPositions.current} />
+                <WorkspaceScroll path={scrollKey} positions={scrollPositions.current} />
             </Suspense>
             {pendingLyricFile && (
                 <dialog

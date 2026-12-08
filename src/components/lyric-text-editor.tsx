@@ -1,7 +1,5 @@
-import ROUTER from "#const/router.json" assert { type: "json" };
-import SSK from "#const/session_key.json" assert { type: "json" };
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { prependHash } from "../utils/router.js";
+import { prependHash, toolRoutePath } from "../utils/router.js";
 import { textTimingRows } from "../utils/text-timing-issues.js";
 import { ArrowLeftSVG, ArrowRightSVG, ProblemSVG, UtilitySVG } from "./svg.js";
 
@@ -164,14 +162,13 @@ export const LyricTextEditor: React.FC<{
                     </button>
                     <a
                         className="editor-issue-fix-link"
-                        href={prependHash(ROUTER.tools)}
+                        href={prependHash(toolRoutePath("timeline-fix"))}
                         onClick={() => {
                             if (draftRef.current !== committedRef.current) {
                                 committedRef.current = draftRef.current;
                                 onDraftChangeRef.current?.(null);
                                 onCommitRef.current?.(draftRef.current);
                             }
-                            sessionStorage.setItem(SSK.initialTool, "timeline-fix");
                         }}
                     >
                         <UtilitySVG />

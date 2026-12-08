@@ -37,6 +37,7 @@ import {
     stripTimestampsFromText,
     transformTimes,
 } from "../utils/lrc-tools.js";
+import { prependHash, toolRoutePath } from "../utils/router.js";
 import { appContext } from "./app.context.js";
 import { StyledSelect } from "./styled-select.js";
 import { CheckSVG, CopySVG, DownloadSVG, OpenFileSVG } from "./svg.js";
@@ -106,9 +107,10 @@ export const Tools: React.FC<{
     state: IState;
     dispatch: React.Dispatch<Action>;
     advancedDocument: AdvancedLyricsDocument | null;
+    routeTool?: Tool | null;
     onTextApplied: (text: string) => void;
     onConversionApplied: (document: AdvancedLyricsDocument) => void;
-}> = ({ state, dispatch, advancedDocument, onTextApplied, onConversionApplied }) => {
+}> = ({ state, dispatch, advancedDocument, routeTool = null, onTextApplied, onConversionApplied }) => {
     const { lang, prefState, trimOptions } = useContext(appContext);
     const serialized = useMemo(() => stringifyLrc(state, prefState), [prefState, state]);
     const converterInitialSource = useMemo(
@@ -116,14 +118,34 @@ export const Tools: React.FC<{
         [advancedDocument, prefState.fixed, serialized],
     );
     const [source, setSource] = useState(serialized);
+    const defaultTool = prefState.toolOrder[0] ?? "overwrite";
+    const initialSessionToolRef = useRef<Tool | null>(null);
     const [tool, setTool] = useState<Tool>(() => {
+        if (routeTool && allToolIds.has(routeTool)) {
+            sessionStorage.removeItem(SSK.initialTool);
+            return routeTool;
+        }
         const requested = sessionStorage.getItem(SSK.initialTool) as Tool | null;
         if (requested && allToolIds.has(requested)) {
             sessionStorage.removeItem(SSK.initialTool);
+            initialSessionToolRef.current = requested;
             return requested;
         }
-        return prefState.toolOrder[0] ?? "overwrite";
+        return defaultTool;
     });
+
+    useEffect(() => {
+        if (routeTool && allToolIds.has(routeTool)) {
+            initialSessionToolRef.current = null;
+            setTool(routeTool);
+            return;
+        }
+        if (initialSessionToolRef.current) {
+            initialSessionToolRef.current = null;
+            return;
+        }
+        setTool(defaultTool);
+    }, [defaultTool, routeTool]);
 
     // Overwrite state (歌词滚动姬-style interleaved overlay)
     const [overwriteMode, setOverwriteMode] = useState<OverwriteOutputMode>("replace");
@@ -660,14 +682,14 @@ export const Tools: React.FC<{
                 <h1>{lang.tools.title}</h1>
                 <nav className="tools-tabs" aria-label={lang.tools.title}>
                     {toolButtons.map((item) => (
-                        <button
-                            type="button"
+                        <a
                             key={item.id}
-                            aria-pressed={tool === item.id}
+                            href={prependHash(toolRoutePath(item.id))}
+                            aria-current={tool === item.id ? "page" : undefined}
                             onClick={() => setTool(item.id)}
                         >
                             {item.label}
-                        </button>
+                        </a>
                     ))}
                 </nav>
             </header>
