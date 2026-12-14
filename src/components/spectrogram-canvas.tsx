@@ -13,17 +13,13 @@ export const SpectrogramCanvas: React.FC<{
     audio: AudioBuffer | null;
     viewport: WaveformViewport;
     height: number;
-    themeColor: string;
+    themeColor?: string;
     onUnavailable: () => void;
     onReady?: () => void;
     onBpmDetected?: (bpm: number) => void;
-}> = ({ source, audio, viewport, height, themeColor, onUnavailable, onReady, onBpmDetected }) => {
+}> = ({ source, audio, viewport, height, onUnavailable, onReady, onBpmDetected }) => {
     const canvas = useRef<HTMLCanvasElement>(null);
     const [spectrum, setSpectrum] = useState(() => readSpectrogramData(source));
-
-    useEffect(() => {
-        if (spectrum?.estimatedBpm) onBpmDetected?.(spectrum.estimatedBpm);
-    }, [onBpmDetected, spectrum]);
 
     useEffect(() => {
         const saved = readSpectrogramData(source);
@@ -86,14 +82,14 @@ export const SpectrogramCanvas: React.FC<{
         if (!target || !spectrum || viewport.width <= 0 || height <= 0) return;
         const frame = requestAnimationFrame(() => {
             try {
-                paintSpectrum(target, spectrum, viewport, height, themeColor);
+                paintSpectrum(target, spectrum, viewport, height);
                 onReady?.();
             } catch {
                 onUnavailable();
             }
         });
         return () => cancelAnimationFrame(frame);
-    }, [height, onReady, onUnavailable, spectrum, themeColor, viewport]);
+    }, [height, onReady, onUnavailable, spectrum, viewport]);
 
     return <canvas className="timing-spectrogram" ref={canvas} aria-hidden="true" data-ready={Boolean(spectrum)} />;
 };
@@ -101,7 +97,6 @@ export const SpectrogramCanvas: React.FC<{
 interface CachedSpectrogramAtlas {
     data: SpectrogramData;
     pixelsHigh: number;
-    themeColor: string;
     tileColumns: number;
     tiles: HTMLCanvasElement[];
 }
@@ -112,14 +107,12 @@ let cachedAtlas: CachedSpectrogramAtlas | null = null;
 const getSpectrogramAtlas = (
     data: SpectrogramData,
     pixelsHigh: number,
-    themeColor: string,
     maximum: number,
 ): CachedSpectrogramAtlas => {
     if (
         cachedAtlas
         && cachedAtlas.data === data
         && cachedAtlas.pixelsHigh === pixelsHigh
-        && cachedAtlas.themeColor === themeColor
     ) {
         return cachedAtlas;
     }
@@ -202,7 +195,6 @@ const getSpectrogramAtlas = (
     cachedAtlas = {
         data,
         pixelsHigh,
-        themeColor,
         tileColumns: tileMaxColumns,
         tiles,
     };
@@ -214,7 +206,6 @@ const paintSpectrum = (
     data: SpectrogramData,
     viewport: WaveformViewport,
     height: number,
-    themeColor: string,
 ): void => {
     const ratio = Math.min(2, window.devicePixelRatio || 1);
     const width = Math.max(1, Math.round(viewport.width * ratio));
@@ -222,7 +213,7 @@ const paintSpectrum = (
     const maximum = Math.max(80, Math.min(12_000, data.sampleRate / 2));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("SPECTROGRAM_CANVAS_UNAVAILABLE");
-    const atlas = getSpectrogramAtlas(data, pixelsHigh, themeColor, maximum);
+    const atlas = getSpectrogramAtlas(data, pixelsHigh, maximum);
     if (canvas.width !== width) canvas.width = width;
     if (canvas.height !== pixelsHigh) canvas.height = pixelsHigh;
 

@@ -80,7 +80,7 @@ export const Footer: React.FC = () => {
             const time = audioRef.currentTime;
             requestAnimationFrame(() => {
                 requestAnimationFrame(() => {
-                    if (!shouldKeepPlaying || !audioRef.paused || !audioRef.duration) return;
+                    if (!shouldKeepPlaying || !audioRef.paused || !audioRef.duration || audioRef.current?.ended) return;
                     audioRef.currentTime = time;
                     void audioRef.current?.play().catch(() => undefined);
                 });
@@ -288,6 +288,7 @@ export const Footer: React.FC = () => {
             lang.notify.youtubeMusicUnsupported,
             lang.notify.youtubeMusicUnverified,
             lang.notify.youtubeResolving,
+            setAudioSrc,
         ],
     );
 

@@ -256,8 +256,6 @@ export const Editor: React.FC<{
         txt: ".txt",
     }[exportFormat];
 
-    useEffect(() => setExportFormat(timingMode === "word" ? "enhanced-lrc" : "lrc"), [timingMode]);
-
     const onDownloadClick = useCallback(() => {
         let payload: string | Uint8Array;
         try {

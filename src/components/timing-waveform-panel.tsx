@@ -31,6 +31,7 @@ import { BeatGridControls } from "./beat-grid-controls.js";
 import type { WaveformHandle, WaveformViewport } from "./waveform.js";
 
 const LazyWaveform = lazy(async () => import("./waveform.js").then(({ Waveform }) => ({ default: Waveform })));
+const noopSeek = (): void => undefined;
 
 interface TimingWaveformPanelProps {
     source: string;
@@ -49,6 +50,7 @@ interface TimingWaveformPanelProps {
     linePlayAfterSet?: boolean;
     language: Language["advancedLyrics"];
     onCapture: (timeSeconds: number) => void;
+    onAudition?: (timeSeconds: number) => void;
     onUnavailable: () => void;
     onViewChange: (view: TimingWaveformView) => void;
     onZoomChange: (zoom: number) => void;
@@ -73,6 +75,7 @@ export const TimingWaveformPanel = forwardRef<WaveformHandle, TimingWaveformPane
     linePlayAfterSet = false,
     language,
     onCapture,
+    onAudition,
     onUnavailable,
     onViewChange,
     onZoomChange,
@@ -99,10 +102,14 @@ export const TimingWaveformPanel = forwardRef<WaveformHandle, TimingWaveformPane
     const zoomValueRef = useRef(zoom);
     const [displayZoom, setDisplayZoom] = useState(zoom);
     const [lastCaptureMs, setLastCaptureMs] = useState<number | null>(null);
-    const [detectedBpm, setDetectedBpm] = useState<number | undefined>(undefined);
+    const [detectedBpmState, setDetectedBpmState] = useState<{ source: string; bpm: number } | null>(null);
+    const detectedBpm = detectedBpmState?.source === source ? detectedBpmState.bpm : undefined;
     const [grid, setGrid] = useState(() => readBeatGrid(source));
     const [readyView, setReadyView] = useState<TimingWaveformView | null>(null);
     const plotReady = readyView === view;
+    const onBpmDetected = useCallback((bpm: number) => {
+        setDetectedBpmState({ source, bpm });
+    }, [source]);
     const [canvasHeight, setCanvasHeight] = useState(() =>
         Math.max(220, Math.min(660, window.innerHeight * heightPercent / 100))
     );
@@ -386,10 +393,14 @@ export const TimingWaveformPanel = forwardRef<WaveformHandle, TimingWaveformPane
         event.preventDefault();
         const time = resolvePointerTime(event);
         if (time === null || !audioRef.duration) return;
+        if (onAudition) {
+            onAudition(time);
+            return;
+        }
         audioRef.currentTime = time;
         currentTimePubSub.pub(time);
         void audioRef.current?.play().catch(() => undefined);
-    }, [resolvePointerTime]);
+    }, [onAudition, resolvePointerTime]);
 
     const lineMode = timingUnit === "line";
     const title = lineMode ? language.lineWaveformCaptureTitle : language.waveformCaptureTitle;
@@ -408,13 +419,19 @@ export const TimingWaveformPanel = forwardRef<WaveformHandle, TimingWaveformPane
                 max={420}
                 step={4}
                 value={displayZoom}
-                onInput={(event) => updateZoom(Number(event.currentTarget.value))}
+                onChange={(event) => updateZoom(Number(event.currentTarget.value))}
             />
             <output>{Math.round(displayZoom)} px/s</output>
         </label>
     );
+
+    const prevSourceRef = useRef(source);
     useEffect(() => {
-        setDetectedBpm(undefined);
+        if (prevSourceRef.current === source) return;
+        prevSourceRef.current = source;
+        setGrid(readBeatGrid(source));
+        setLastCaptureMs(null);
+        setReadyView(null);
     }, [source]);
 
     const beatControls = (
@@ -558,9 +575,9 @@ export const TimingWaveformPanel = forwardRef<WaveformHandle, TimingWaveformPane
                         visualization={view}
                         className="word-capture-waveform"
                         ariaLabel={hint}
-                        onSeek={() => undefined}
+                        onSeek={noopSeek}
                         onReady={onPlotReady}
-                        onBpmDetected={setDetectedBpm}
+                        onBpmDetected={onBpmDetected}
                         onViewportChange={onViewportChange}
                         onUnavailable={onUnavailable}
                     />

@@ -27,10 +27,11 @@ export const buildWordPlaybackIndex = (lines: readonly AdvancedLyricLine[]): rea
     const indexed: IndexedPlaybackWord[] = [];
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
         const line = lines[lineIndex];
-        const inferredLineEnd = line.startMs === undefined || line.endMs !== undefined
+        const lineAnchorStart = line.startMs ?? line.words.find((word) => word.startMs !== undefined)?.startMs;
+        const inferredLineEnd = lineAnchorStart === undefined || line.endMs !== undefined
                 || line.words.at(-1)?.endMs !== undefined
             ? undefined
-            : nextGreaterLineStart(line.startMs);
+            : nextGreaterLineStart(lineAnchorStart);
         let nextWordStart: number | undefined;
         const lineItems: IndexedPlaybackWord[] = [];
         for (let wordIndex = line.words.length - 1; wordIndex >= 0; wordIndex -= 1) {

@@ -77,10 +77,15 @@ describe("usePref", () => {
                     aiEngine: "invalid",
                     aiCloudProvider: "unsupported",
                     aiGeminiModel: "   ",
+                    seekStepMs: 250,
                 })
             );
-            return createElement("span", null, `${state.aiEngine}:${state.aiCloudProvider}:${state.aiGeminiModel}`);
+            return createElement(
+                "span",
+                null,
+                `${state.aiEngine}:${state.aiCloudProvider}:${state.aiGeminiModel}:${state.seekStepMs}`,
+            );
         };
-        expect(renderToStaticMarkup(createElement(Sanitized))).toBe("<span>cloud:gemini:gemini-4-neon</span>");
+        expect(renderToStaticMarkup(createElement(Sanitized))).toBe("<span>cloud:gemini:gemini-4-neon:250</span>");
     });
 });

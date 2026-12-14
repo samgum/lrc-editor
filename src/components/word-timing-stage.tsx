@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { WordCursor } from "../hooks/useAdvancedLyrics.js";
 import type { WordCaptureMode } from "../hooks/usePref.js";
 import {
@@ -88,6 +88,10 @@ export const WordTimingStage: React.FC<WordTimingStageProps> = ({
     const laneRef = useRef<HTMLDivElement>(null);
     const selectedWordRef = useRef<HTMLButtonElement>(null);
     const endMarkerRef = useRef<HTMLSpanElement>(null);
+    const [compensationDraft, setCompensationDraft] = useState(String(compensationMs));
+    useEffect(() => {
+        setCompensationDraft(String(compensationMs));
+    }, [compensationMs]);
     const line = document.lines[cursor.lineIndex];
     const word = line?.words[cursor.wordIndex];
     const previousLine = document.lines[cursor.lineIndex - 1];
@@ -232,8 +236,34 @@ export const WordTimingStage: React.FC<WordTimingStageProps> = ({
                         min={-500}
                         max={500}
                         step={10}
-                        value={compensationMs}
-                        onChange={(event) => onCompensationChange(Number(event.target.value))}
+                        value={compensationDraft}
+                        onChange={(event) => {
+                            const raw = event.currentTarget.value;
+                            setCompensationDraft(raw);
+                            const parsed = event.currentTarget.valueAsNumber;
+                            if (Number.isFinite(parsed)) {
+                                onCompensationChange(Math.max(-500, Math.min(500, Math.round(parsed))));
+                            }
+                        }}
+                        onBlur={(event) => {
+                            const parsed = event.currentTarget.valueAsNumber;
+                            const next = Number.isFinite(parsed)
+                                ? Math.max(-500, Math.min(500, Math.round(parsed)))
+                                : compensationMs;
+                            setCompensationDraft(String(next));
+                            if (next !== compensationMs) onCompensationChange(next);
+                        }}
+                        onKeyDown={(event) => {
+                            if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+                            if (event.key === "Enter") {
+                                event.preventDefault();
+                                event.currentTarget.blur();
+                            } else if (event.key === "Escape") {
+                                event.preventDefault();
+                                event.stopPropagation();
+                                setCompensationDraft(String(compensationMs));
+                            }
+                        }}
                     />
                     <i>ms</i>
                 </label>

@@ -73,7 +73,18 @@ export const lrcReducer = (state: IState, action: Action): IState => {
                 ? new Map(state.info)
                 : lrc.info;
             const selectIndex = guard(state.selectIndex, 0, Math.max(0, lrc.lyric.length - 1));
-            return { ...state, ...lrc, info, selectIndex, historyPast: [], historyFuture: [] };
+            return {
+                ...state,
+                ...lrc,
+                info,
+                selectIndex,
+                currentTime: Infinity,
+                currentIndex: -1,
+                nextTime: -Infinity,
+                nextIndex: -1,
+                historyPast: [],
+                historyFuture: [],
+            };
         }
 
         case ActionType.replaceLyrics: {
@@ -117,7 +128,10 @@ export const lrcReducer = (state: IState, action: Action): IState => {
                 },
                 { currentTime: -Infinity, currentIndex: -1, nextTime: Infinity, nextIndex: -1 },
             );
-            return state.currentTime === record.currentTime && state.nextTime === record.nextTime
+            return state.currentTime === record.currentTime
+                    && state.nextTime === record.nextTime
+                    && state.currentIndex === record.currentIndex
+                    && state.nextIndex === record.nextIndex
                 ? state
                 : { ...state, ...record };
         }
@@ -129,10 +143,12 @@ export const lrcReducer = (state: IState, action: Action): IState => {
 
         case ActionType.time: {
             const index = state.selectIndex;
-            if (!state.lyric[index] || state.lyric[index].time === action.payload) return state;
+            if (!Number.isFinite(action.payload)) return state;
+            const time = Math.max(0, action.payload);
+            if (!state.lyric[index] || state.lyric[index].time === time) return state;
             const lyric = state.lyric.slice();
-            lyric[index] = { text: lyric[index].text, time: action.payload };
-            return commit(state, { ...state, lyric, currentTime: action.payload, nextTime: -Infinity });
+            lyric[index] = { text: lyric[index].text, time };
+            return commit(state, { ...state, lyric, currentTime: time, nextTime: -Infinity });
         }
 
         case ActionType.info: {
@@ -159,7 +175,9 @@ export const lrcReducer = (state: IState, action: Action): IState => {
                 ...state,
                 lyric,
                 currentTime: invalidateBounds ? Infinity : state.currentTime,
+                currentIndex: invalidateBounds ? -1 : state.currentIndex,
                 nextTime: invalidateBounds ? -Infinity : state.nextTime,
+                nextIndex: invalidateBounds ? -1 : state.nextIndex,
             });
         }
 
@@ -168,11 +186,24 @@ export const lrcReducer = (state: IState, action: Action): IState => {
             return state;
 
         case ActionType.offsetAll: {
-            if (action.payload === 0) return state;
-            const lyric = state.lyric.map((line) =>
-                line.time === undefined ? line : { ...line, time: Math.max(0, line.time + action.payload) }
-            );
-            return commit(state, { ...state, lyric, currentTime: Infinity, nextTime: -Infinity });
+            if (!Number.isFinite(action.payload) || action.payload === 0) return state;
+            let changed = false;
+            const lyric = state.lyric.map((line) => {
+                if (line.time === undefined) return line;
+                const nextTime = Math.max(0, line.time + action.payload);
+                if (nextTime === line.time) return line;
+                changed = true;
+                return { ...line, time: nextTime };
+            });
+            if (!changed) return state;
+            return commit(state, {
+                ...state,
+                lyric,
+                currentTime: Infinity,
+                currentIndex: -1,
+                nextTime: -Infinity,
+                nextIndex: -1,
+            });
         }
 
         case ActionType.undo: {

@@ -259,7 +259,7 @@ const init = (lazyInit: () => string): State => {
     if (!([ThemeMode.auto, ThemeMode.light, ThemeMode.dark] as const).includes(state.themeMode)) {
         state.themeMode = ThemeMode.auto;
     }
-    state.seekStepMs = clampInt(state.seekStepMs, 500, 60_000, 5000);
+    state.seekStepMs = clampInt(state.seekStepMs, 100, 60_000, 5000);
     state.fineTuneMs = clampInt(state.fineTuneMs, 10, 5000, 100);
     state.wordTimingCompensationMs = clampInt(state.wordTimingCompensationMs, -2000, 2000, 0);
     state.wordPreviewLeadMs = clampInt(state.wordPreviewLeadMs, 0, 5000, 750);

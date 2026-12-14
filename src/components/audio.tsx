@@ -49,7 +49,7 @@ const Slider: React.FC<ISliderProps> = ({ min, max, step, value, onInput, classN
                 max={max}
                 step={step}
                 value={value}
-                onInput={onInput}
+                onChange={onInput}
             />
         </div>
     );
@@ -120,6 +120,7 @@ const TimeLine: React.FC<{ duration: number; paused: boolean }> = ({ duration, p
             if (!Number.isFinite(time)) return;
             setCurrentTime(time);
             audioRef.currentTime = time;
+            currentTimePubSub.pub(audioRef.currentTime);
         });
     }, []);
 
@@ -131,6 +132,7 @@ const TimeLine: React.FC<{ duration: number; paused: boolean }> = ({ duration, p
         rafId.current = requestAnimationFrame(() => {
             setCurrentTime(time);
             audioRef.currentTime = time;
+            currentTimePubSub.pub(audioRef.currentTime);
         });
     }, []);
 

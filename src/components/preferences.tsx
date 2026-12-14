@@ -191,8 +191,10 @@ export const Preferences: React.FC = () => {
             payload: trimmed || (activeProvider === "gemini" ? DEFAULT_GEMINI_MODEL : DEFAULT_OPENROUTER_MODEL),
         });
     }, [activeProvider, prefDispatch]);
-    const [dragTool, setDragTool] = useState<{ toolId: ToolId; fromIndex: number; toIndex: number } | null>(null);
-    const dragToolRef = useRef<{ toolId: ToolId; fromIndex: number; toIndex: number } | null>(null);
+    const [dragTool, setDragTool] = useState<
+        { toolId: ToolId; fromIndex: number; toIndex: number; pointerId: number } | null
+    >(null);
+    const dragToolRef = useRef<{ toolId: ToolId; fromIndex: number; toIndex: number; pointerId: number } | null>(null);
     dragToolRef.current = dragTool;
 
     useEffect(() => {
@@ -200,7 +202,7 @@ export const Preferences: React.FC = () => {
         const onPointerMove = (event: PointerEvent) => {
             const current = dragToolRef.current;
             const list = toolOrderListRef.current;
-            if (!current || !list) return;
+            if (!current || !list || event.pointerId !== current.pointerId) return;
             const bounds = Array.from(list.children).map((node) => {
                 const rect = node.getBoundingClientRect();
                 return { top: rect.top, height: rect.height };
@@ -221,21 +223,28 @@ export const Preferences: React.FC = () => {
                 });
             }
         };
-        const onPointerUp = () => finishDrag(true);
-        const onCancel = () => finishDrag(false);
+        const onPointerUp = (event: PointerEvent) => {
+            if (dragToolRef.current && event.pointerId !== dragToolRef.current.pointerId) return;
+            finishDrag(true);
+        };
+        const onPointerCancel = (event: PointerEvent) => {
+            if (dragToolRef.current && event.pointerId !== dragToolRef.current.pointerId) return;
+            finishDrag(false);
+        };
+        const onBlur = () => finishDrag(false);
         const onKeyDown = (event: KeyboardEvent) => {
             if (event.key === "Escape") finishDrag(false);
         };
         window.addEventListener("pointermove", onPointerMove);
         window.addEventListener("pointerup", onPointerUp);
-        window.addEventListener("pointercancel", onCancel);
-        window.addEventListener("blur", onCancel);
+        window.addEventListener("pointercancel", onPointerCancel);
+        window.addEventListener("blur", onBlur);
         window.addEventListener("keydown", onKeyDown);
         return () => {
             window.removeEventListener("pointermove", onPointerMove);
             window.removeEventListener("pointerup", onPointerUp);
-            window.removeEventListener("pointercancel", onCancel);
-            window.removeEventListener("blur", onCancel);
+            window.removeEventListener("pointercancel", onPointerCancel);
+            window.removeEventListener("blur", onBlur);
             window.removeEventListener("keydown", onKeyDown);
         };
     }, [dragTool !== null, prefDispatch]);
@@ -296,7 +305,9 @@ export const Preferences: React.FC = () => {
     );
 
     useEffect(() => {
-        userColorInputText.current!.value = prefState.themeColor.slice(1);
+        if (userColorInputText.current) {
+            userColorInputText.current.value = prefState.themeColor.slice(1);
+        }
     }, [prefState.themeColor]);
 
     const onSpaceChange = useCallback(
@@ -1036,6 +1047,7 @@ export const Preferences: React.FC = () => {
                             id="space-start"
                             required={true}
                             min={-1}
+                            max={16}
                             {...useNumberInput(prefState.spaceStart, onSpaceChange)}
                         />
                     </label>
@@ -1048,6 +1060,7 @@ export const Preferences: React.FC = () => {
                             id="space-end"
                             required={true}
                             min={-1}
+                            max={16}
                             {...useNumberInput(prefState.spaceEnd, onSpaceChange)}
                         />
                     </label>
@@ -1063,7 +1076,7 @@ export const Preferences: React.FC = () => {
                             id="seek-step-ms"
                             required={true}
                             min={100}
-                            max={30000}
+                            max={60000}
                             {...useNumberInput(prefState.seekStepMs, onSeekStepChange)}
                         />
                     </label>
@@ -1208,7 +1221,12 @@ export const Preferences: React.FC = () => {
                                         event.preventDefault();
                                         const fromIndex = prefState.toolOrder.indexOf(toolId);
                                         if (fromIndex < 0) return;
-                                        setDragTool({ toolId, fromIndex, toIndex: fromIndex });
+                                        setDragTool({
+                                            toolId,
+                                            fromIndex,
+                                            toIndex: fromIndex,
+                                            pointerId: event.pointerId,
+                                        });
                                     };
                                     return (
                                         <li

@@ -502,4 +502,41 @@ describe("advanced lyrics timing state", () => {
         expect(state.document?.lines[0].endMs).toBe(2600);
         expect(state.cursor).toEqual({ lineIndex: 1, wordIndex: 0 });
     });
+
+    it("ignores non-finite inputs, skips no-op deletes/clears, and clears cursor.end on hold/adjust", () => {
+        let state = advancedLyricsReducer(initAdvancedLyricsState(""), {
+            type: AdvancedActionType.ensureWordMode,
+            payload: { lines: [{ text: "Solo" }], metadata: new Map() },
+        });
+
+        // No-op deleteTime and clearLineFromCursor on untimed line do not push undo history
+        expect(advancedLyricsReducer(state, { type: AdvancedActionType.deleteTime, payload: undefined })).toBe(state);
+        expect(
+            advancedLyricsReducer(state, {
+                type: AdvancedActionType.clearLineFromCursor,
+                payload: { lineIndex: 0, wordIndex: 0 },
+            }),
+        ).toBe(state);
+
+        // Non-finite inputs are ignored across all timing actions
+        expect(advancedLyricsReducer(state, { type: AdvancedActionType.startHold, payload: Number.NaN })).toBe(state);
+        expect(advancedLyricsReducer(state, { type: AdvancedActionType.finishHold, payload: Infinity })).toBe(state);
+        expect(advancedLyricsReducer(state, { type: AdvancedActionType.syncStart, payload: Number.NaN })).toBe(state);
+        expect(advancedLyricsReducer(state, { type: AdvancedActionType.syncEnd, payload: Number.NaN })).toBe(state);
+
+        // Stamping the only word enters cursor.end; adjusting or starting hold clears cursor.end cleanly
+        state = advancedLyricsReducer(state, { type: AdvancedActionType.stamp, payload: 2000 });
+        expect(state.cursor).toEqual({ lineIndex: 0, wordIndex: 0, end: true });
+        expect(advancedLyricsReducer(state, { type: AdvancedActionType.adjustTime, payload: Number.NaN })).toBe(state);
+
+        const adjusted = advancedLyricsReducer(state, { type: AdvancedActionType.adjustTime, payload: 100 });
+        expect(adjusted.document?.lines[0].words[0].startMs).toBe(2100);
+        expect(adjusted.cursor.end).toBeUndefined();
+
+        const reHeld = advancedLyricsReducer(state, { type: AdvancedActionType.startHold, payload: 2200 });
+        expect(reHeld.cursor.end).toBeUndefined();
+        const finished = advancedLyricsReducer(reHeld, { type: AdvancedActionType.finishHold, payload: 2800 });
+        expect(finished.document?.lines[0].words[0]).toMatchObject({ startMs: 2200, endMs: 2800 });
+        expect(finished.document?.lines[0].endMs).toBe(2800);
+    });
 });

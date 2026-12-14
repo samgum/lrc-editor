@@ -36,4 +36,13 @@ describe("overlapping word playback", () => {
         expect(wordsAtTime(partial.lines, 9500)).toEqual([{ lineIndex: 0, wordIndex: 1 }]);
         expect(wordsAtTime(partial.lines, 10000)).toEqual([]);
     });
+
+    it("caps partially timed lines without line.startMs at the next timed line start", () => {
+        const partial = [
+            { words: [{ text: "first " }, { text: "second", startMs: 4000 }] },
+            { startMs: 8000, words: [{ text: "next", startMs: 8000, endMs: 9000 }] },
+        ];
+        expect(wordsAtTime(partial, 5000)).toEqual([{ lineIndex: 0, wordIndex: 1 }]);
+        expect(wordsAtTime(partial, 8500)).toEqual([{ lineIndex: 1, wordIndex: 0 }]);
+    });
 });

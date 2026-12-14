@@ -32,17 +32,20 @@ export const StyledSelect: React.FC<StyledSelectProps> = ({
     const id = useId();
     const trigger = useRef<HTMLButtonElement>(null);
     const popup = useRef<HTMLDivElement>(null);
+    const pointerInPopup = useRef(false);
     const search = useRef({ text: "", time: 0 });
     const [open, setOpen] = useState(false);
     const [active, setActive] = useState(-1);
     const [placement, setPlacement] = useState<ReturnType<typeof selectPopupPlacement> | null>(null);
     const selected = options.findIndex((option) => String(option.value) === String(value));
+    const optionsKey = options.map((option) => `${option.value}:${option.label}:${option.disabled ? 1 : 0}`).join("\0");
     const unavailable = disabled || options.every((option) => option.disabled);
     const expanded = open && !unavailable;
     const activeIndex = options[active] && !options[active].disabled
         ? active
         : moveSelectIndex(options, selected, 0);
     const close = (): void => {
+        pointerInPopup.current = false;
         setOpen(false);
         search.current = { text: "", time: 0 };
     };
@@ -116,6 +119,9 @@ export const StyledSelect: React.FC<StyledSelectProps> = ({
         const toggle = (): void => {
             if (ancestors.some((details) => !details.open)) setOpen(false);
         };
+        const clearPopupPointer = (): void => {
+            pointerInPopup.current = false;
+        };
         place();
         const observer = new ResizeObserver(() => schedule());
         observer.observe(button);
@@ -123,6 +129,8 @@ export const StyledSelect: React.FC<StyledSelectProps> = ({
         window.addEventListener("scroll", schedule, true);
         window.visualViewport?.addEventListener("resize", schedule);
         window.visualViewport?.addEventListener("scroll", schedule);
+        window.addEventListener("pointerup", clearPopupPointer, true);
+        window.addEventListener("pointercancel", clearPopupPointer, true);
         document.addEventListener("pointerdown", outside, true);
         ancestors.forEach((details) => details.addEventListener("toggle", toggle));
         return () => {
@@ -132,10 +140,12 @@ export const StyledSelect: React.FC<StyledSelectProps> = ({
             window.removeEventListener("scroll", schedule, true);
             window.visualViewport?.removeEventListener("resize", schedule);
             window.visualViewport?.removeEventListener("scroll", schedule);
+            window.removeEventListener("pointerup", clearPopupPointer, true);
+            window.removeEventListener("pointercancel", clearPopupPointer, true);
             document.removeEventListener("pointerdown", outside, true);
             ancestors.forEach((details) => details.removeEventListener("toggle", toggle));
         };
-    }, [expanded, options]);
+    }, [expanded, optionsKey]);
 
     useLayoutEffect(() => {
         const list = popup.current;
@@ -217,7 +227,10 @@ export const StyledSelect: React.FC<StyledSelectProps> = ({
                 onKeyDown={onKeyDown}
                 onKeyUp={(event) => event.stopPropagation()}
                 onBlur={(event) => {
-                    if (event.relatedTarget instanceof Node && popup.current?.contains(event.relatedTarget)) {
+                    if (
+                        pointerInPopup.current
+                        || (event.relatedTarget instanceof Node && popup.current?.contains(event.relatedTarget))
+                    ) {
                         return;
                     }
                     close();
@@ -254,6 +267,7 @@ export const StyledSelect: React.FC<StyledSelectProps> = ({
                         : { visibility: "hidden" }}
                     onPointerDown={(event) => {
                         // Keep the trigger focused and parent settings panels open while choosing an option.
+                        pointerInPopup.current = true;
                         if (event.pointerType === "mouse") event.preventDefault();
                         event.stopPropagation();
                     }}

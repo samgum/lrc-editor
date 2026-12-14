@@ -45,7 +45,7 @@ export const AsidePanel: React.FC<{
         [lrcDispatch, prefState.fineTuneMs],
     );
 
-    const className = ["aside-button", "syncmode-button", "ripple", "glow ", mode].join(STRINGS.space);
+    const className = ["aside-button", "syncmode-button", "ripple", "glow", mode].join(STRINGS.space);
 
     return (
         <aside className="aside-panel">

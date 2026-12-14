@@ -461,6 +461,12 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
         currentTimePubSub.pub(timeSeconds);
     }, []);
 
+    const auditionTimingWaveform = useCallback((timeSeconds: number) => {
+        if (!audioRef.duration) return;
+        seekTimingWaveform(timeSeconds);
+        void audioRef.current?.play().catch(() => undefined);
+    }, [seekTimingWaveform]);
+
     const captureWordFromWaveform = useCallback((timeSeconds: number) => {
         seekTimingWaveform(timeSeconds);
         stampWordAt(timeSeconds * 1000);
@@ -564,6 +570,7 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
     );
 
     const selectWord = useCallback((cursor: WordCursor, follow: "reveal" | "preserve" = "reveal") => {
+        if (holdingWordRef.current) cancelWordHold();
         const document = advancedState.document;
         if (!document || document.lines.length === 0) return;
         const clampedLineIndex = guard(cursor.lineIndex, 0, document.lines.length - 1);
@@ -580,8 +587,16 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
         advancedDispatch({ type: AdvancedActionType.select, payload: next });
         dispatch({ type: ActionType.select, payload: () => next.lineIndex });
         const time = targetLine?.words[next.wordIndex]?.startMs;
-        if (prefState.interactiveSeek && time !== undefined) audioRef.currentTime = time / 1000;
-    }, [advancedDispatch, advancedState.document, dispatch, prefState.interactiveSeek, requestWordFollow]);
+        if (prefState.interactiveSeek && time !== undefined) seekTimingWaveform(time / 1000);
+    }, [
+        advancedDispatch,
+        advancedState.document,
+        cancelWordHold,
+        dispatch,
+        prefState.interactiveSeek,
+        requestWordFollow,
+        seekTimingWaveform,
+    ]);
 
     const selectLine = useCallback(
         (getIndex: (index: number) => number) => {
@@ -590,10 +605,10 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
 
             const time = lyric[nextIndex]?.time;
             if (prefState.interactiveSeek && time !== undefined) {
-                audioRef.currentTime = time;
+                seekTimingWaveform(time);
             }
         },
-        [dispatch, lyric, prefState.interactiveSeek, selectIndex],
+        [dispatch, lyric, prefState.interactiveSeek, seekTimingWaveform, selectIndex],
     );
 
     const previewRange = useCallback((startMs: number | undefined, endMs: number | undefined) => {
@@ -613,13 +628,16 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
         const document = advancedState.document;
         const line = document?.lines[advancedState.cursor.lineIndex];
         const word = line?.words[advancedState.cursor.wordIndex];
-        if (!document || !line || !word) return;
+        if (!document || !line || !word || word.startMs === undefined) return;
         const nextStart = line.words.slice(advancedState.cursor.wordIndex + 1)
             .find((candidate) => candidate.startMs !== undefined)?.startMs;
-        const previewStart = word.startMs === undefined
-            ? undefined
-            : Math.max(0, word.startMs - prefState.wordPreviewLeadMs);
-        previewRange(previewStart, word.endMs ?? nextStart ?? line.endMs);
+        const nextLineStart = document.lines.slice(advancedState.cursor.lineIndex + 1)
+            .find((candidate) => candidate.startMs !== undefined && candidate.startMs > word.startMs!)?.startMs;
+        const fallbackEnd = audioRef.duration > 0
+            ? Math.min(audioRef.duration * 1000, word.startMs + 2000)
+            : undefined;
+        const previewStart = Math.max(0, word.startMs - prefState.wordPreviewLeadMs);
+        previewRange(previewStart, word.endMs ?? nextStart ?? line.endMs ?? nextLineStart ?? fallbackEnd);
     }, [advancedState.cursor, advancedState.document, prefState.wordPreviewLeadMs, previewRange]);
 
     const previewSelectedLine = useCallback(() => {
@@ -654,7 +672,12 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
         }
         const nextStart = line.words.slice(advancedState.cursor.wordIndex + 1)
             .find((candidate) => candidate.startMs !== undefined)?.startMs;
-        previewRange(word.startMs, word.endMs ?? nextStart ?? line.endMs);
+        const nextLineStart = document.lines.slice(advancedState.cursor.lineIndex + 1)
+            .find((candidate) => candidate.startMs !== undefined && candidate.startMs > word.startMs!)?.startMs;
+        const fallbackEnd = audioRef.duration > 0
+            ? Math.min(audioRef.duration * 1000, word.startMs + 2000)
+            : undefined;
+        previewRange(word.startMs, word.endMs ?? nextStart ?? line.endMs ?? nextLineStart ?? fallbackEnd);
     }, [advancedState.cursor, advancedState.document, previewRange, previewSelectedLine]);
 
     const previewLineWaveformSelection = useCallback(() => {
@@ -681,6 +704,10 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
             const ctrlOrMeta = ev.ctrlKey || ev.metaKey;
             if (ctrlOrMeta && ev.code === "KeyZ") {
                 ev.preventDefault();
+                if (holdingWordRef.current) {
+                    cancelWordHold();
+                    return;
+                }
                 if (timingMode === "word") {
                     advancedDispatch({
                         type: ev.shiftKey ? AdvancedActionType.redo : AdvancedActionType.undo,
@@ -696,6 +723,7 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
             }
             if (ctrlOrMeta && ev.code === "KeyY") {
                 ev.preventDefault();
+                if (holdingWordRef.current) cancelWordHold();
                 if (timingMode === "word") {
                     advancedDispatch({ type: AdvancedActionType.redo, payload: undefined });
                 } else {
@@ -777,6 +805,10 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
                     break;
                 case InputAction.DeleteTime:
                     ev.preventDefault();
+                    if (holdingWordRef.current) {
+                        cancelWordHold();
+                        break;
+                    }
                     if (timingMode === "word") {
                         advancedDispatch({ type: AdvancedActionType.deleteTime, payload: undefined });
                     } else {
@@ -882,8 +914,16 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
         timingMode,
     ]);
 
+    useEffect(() => {
+        if (timingMode !== "word" && holdingWordRef.current) {
+            cancelWordHold();
+        }
+    }, [cancelWordHold, timingMode]);
+
     useEffect(() => () => {
         if (holdingWordRef.current) {
+            holdingWordRef.current = false;
+            heldSyncKeyRef.current = null;
             advancedDispatch({ type: AdvancedActionType.undo, payload: undefined });
         }
     }, [advancedDispatch]);
@@ -938,7 +978,7 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
                 const time = advancedState.document.lines[cursor.lineIndex]?.words[cursor.wordIndex]?.startMs;
                 if (time !== undefined) {
                     selectWord(cursor, "preserve");
-                    audioRef.currentTime = time / 1000;
+                    seekTimingWaveform(time / 1000);
                 }
                 return;
             }
@@ -948,13 +988,13 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
                 const key = Number.parseInt(lineTarget.dataset.key!, 10);
                 const time = lyric[key]?.time;
                 if (time !== undefined) {
-                    if (timingMode === "word") selectWord({ lineIndex: key, wordIndex: 0 });
+                    if (timingMode === "word") selectWord({ lineIndex: key, wordIndex: 0 }, "preserve");
                     else selectLine(() => key);
-                    audioRef.currentTime = time;
+                    seekTimingWaveform(time);
                 }
             }
         },
-        [advancedState.document, lyric, selectLine, selectWord, timingMode],
+        [advancedState.document, lyric, seekTimingWaveform, selectLine, selectWord, timingMode],
     );
 
     const lineIssues = useMemo(
@@ -1216,6 +1256,7 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
                             linePlayAfterSet={prefState.lineWaveformPlayAfterSet}
                             language={lang.advancedLyrics}
                             onCapture={captureWaveformTime}
+                            onAudition={auditionTimingWaveform}
                             onUnavailable={onTimingWaveformUnavailable}
                             onViewChange={onTimingWaveformViewChange}
                             onZoomChange={onTimingWaveformZoomChange}
@@ -1325,6 +1366,15 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
                     onHoldCancel={cancelWordHold}
                     onCaptureModeChange={(captureMode) => {
                         if (holdingWordRef.current) finishWordHold();
+                        if (captureMode === "hold" && advancedState.cursor.end) {
+                            advancedDispatch({
+                                type: AdvancedActionType.select,
+                                payload: {
+                                    lineIndex: advancedState.cursor.lineIndex,
+                                    wordIndex: advancedState.cursor.wordIndex,
+                                },
+                            });
+                        }
                         prefDispatch({ type: "wordCaptureMode", payload: captureMode });
                     }}
                     onCompensationChange={(milliseconds) =>
@@ -1339,8 +1389,7 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
                         audioRef.playbackRate = rate;
                     }}
                     onSeek={(milliseconds) => {
-                        previewEndRef.current = null;
-                        audioRef.currentTime = milliseconds / 1000;
+                        seekTimingWaveform(milliseconds / 1000);
                     }}
                     onDistributeLine={(startMs, endMs) =>
                         advancedDispatch({
@@ -1380,13 +1429,15 @@ export const Synchronizer: React.FC<ISynchronizerProps> = ({
                 >
                     {state.lyric.map(LyricLineIter)}
                 </ul>
-                <AsidePanel
-                    syncMode={syncMode}
-                    setSyncMode={setSyncMode}
-                    lrcState={state}
-                    lrcDispatch={dispatch}
-                    prefState={prefState}
-                />
+                {timingMode === "line" && (
+                    <AsidePanel
+                        syncMode={syncMode}
+                        setSyncMode={setSyncMode}
+                        lrcState={state}
+                        lrcDispatch={dispatch}
+                        prefState={prefState}
+                    />
+                )}
             </section>
             {prefState.screenButton && timingMode === "line" && prefState.lineCaptureMode === "standard" && (
                 <SpaceButton

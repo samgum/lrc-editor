@@ -163,11 +163,15 @@ export const advancedLyricsReducer = (
             return syncEndTiming(state, Math.max(0, Math.round(action.payload)));
         }
         case AdvancedActionType.startHold:
+            if (!Number.isFinite(action.payload)) return state;
             return updateTiming(state, Math.max(0, Math.round(action.payload)), false);
         case AdvancedActionType.finishHold:
+            if (!Number.isFinite(action.payload)) return state;
             return finishHoldTiming(state, Math.max(0, Math.round(action.payload)));
         case AdvancedActionType.deleteTime: {
-            const nextState = updateCurrentWord(state, (word) => ({ text: word.text }), false);
+            const word = currentWord(state);
+            if (!word || (word.startMs === undefined && word.endMs === undefined)) return state;
+            const nextState = updateCurrentWord(state, (candidate) => ({ text: candidate.text }), false);
             if (nextState === state || !nextState.document) return nextState;
             const lineIndex = state.cursor.lineIndex;
             const line = nextState.document.lines[lineIndex];
@@ -182,7 +186,7 @@ export const advancedLyricsReducer = (
         }
         case AdvancedActionType.adjustTime: {
             const word = currentWord(state);
-            if (!word || word.startMs === undefined) return state;
+            if (!Number.isFinite(action.payload) || !word || word.startMs === undefined) return state;
             return updateTiming(state, Math.max(0, word.startMs + Math.round(action.payload)), false, "adjust");
         }
         case AdvancedActionType.updateWord:
@@ -266,6 +270,22 @@ export const advancedLyricsReducer = (
             const document = state.document;
             const line = document?.lines[action.payload.lineIndex];
             if (!document || !line) return state;
+            const hasTimingToClear = line.endMs !== undefined
+                || (action.payload.wordIndex === 0 && line.startMs !== undefined)
+                || line.words.some((word, index) =>
+                    index >= action.payload.wordIndex && (word.startMs !== undefined || word.endMs !== undefined)
+                );
+            if (!hasTimingToClear) {
+                const clamped = clampCursor(document, {
+                    lineIndex: action.payload.lineIndex,
+                    wordIndex: action.payload.wordIndex,
+                });
+                return clamped.lineIndex === state.cursor.lineIndex
+                        && clamped.wordIndex === state.cursor.wordIndex
+                        && !!clamped.end === !!state.cursor.end
+                    ? state
+                    : { ...state, cursor: clamped };
+            }
             const words = line.words.map((word, index) =>
                 index < action.payload.wordIndex ? word : { text: word.text }
             );
@@ -276,7 +296,10 @@ export const advancedLyricsReducer = (
                 endMs: undefined,
                 words,
             };
-            return commit(state, { ...document, lines }, action.payload);
+            return commit(state, { ...document, lines }, {
+                lineIndex: action.payload.lineIndex,
+                wordIndex: action.payload.wordIndex,
+            });
         }
         case AdvancedActionType.undo: {
             const previous = state.historyPast.at(-1);
@@ -416,7 +439,7 @@ const updateTiming = (
         ? state.cursor.wordIndex === line.words.length - 1
             ? { ...state.cursor, end: true as const }
             : nextWordCursor(nextDocument, state.cursor, 1)
-        : state.cursor;
+        : { lineIndex: state.cursor.lineIndex, wordIndex: state.cursor.wordIndex };
     return commit(state, nextDocument, cursor);
 };
 

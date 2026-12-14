@@ -72,6 +72,9 @@ export const KeyBindingsPage: React.FC = () => {
             if (modifierCodes.has(ev.code)) {
                 return;
             }
+            if (ev.key === "Dead" || ev.key === "Unidentified" || (!ev.code && !ev.key)) {
+                return;
+            }
 
             const binding: KeyBinding = {
                 code: ev.code || undefined,

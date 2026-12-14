@@ -64,6 +64,10 @@
     overscroll-behavior: contain;
 }
 
+.line-waveform-mode .aside-panel {
+    top: 0;
+}
+
 .word-waveform-panel, .word-waveform-empty {
     grid-column: 1;
     grid-row: 2;

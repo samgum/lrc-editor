@@ -374,6 +374,7 @@ export const Tools: React.FC<{
                 };
             }
             if (tool === "convert") {
+                if (!activeSource.trim()) return { text: "" };
                 const document = parseLyricBytes("pasted.txt", new TextEncoder().encode(activeSource));
                 const segmentCount = document.lines.reduce(
                     (total, line) => total + line.words.filter((word) => word.startMs !== undefined).length,
