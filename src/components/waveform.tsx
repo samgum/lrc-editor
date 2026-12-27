@@ -339,7 +339,6 @@ export const Waveform = forwardRef<WaveformHandle, IWaveformProps>(({
                 className || ""
             }`}
             aria-label={ariaLabel}
-            style={visualization === "spectrogram" ? { filter: `brightness(${barHeight})` } : undefined}
         >
             <div className="waveform-renderer" ref={containerRef} />
             {visualization === "spectrogram" && (
@@ -349,6 +348,7 @@ export const Waveform = forwardRef<WaveformHandle, IWaveformProps>(({
                     audio={decodedAudio?.source === source ? decodedAudio.data : null}
                     viewport={viewport}
                     height={spectrogramHeight}
+                    brightness={barHeight}
                     themeColor={themeColor}
                     onUnavailable={onUnavailable}
                     onReady={onReady}

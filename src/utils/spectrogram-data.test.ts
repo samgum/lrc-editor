@@ -82,4 +82,54 @@ describe("independent spectrogram analysis", () => {
         expect(data.estimatedBpm).toBeGreaterThanOrEqual(118);
         expect(data.estimatedBpm).toBeLessThanOrEqual(122);
     });
+
+    it("isolates center-panned vocal energy from wide stereo backing and sub-bass", () => {
+        const rate = 24_000;
+        const durationSec = 2;
+        const length = rate * durationSec;
+        const left = new Float32Array(length);
+        const right = new Float32Array(length);
+        // First half: wide opposite-phase backing at 1200 Hz + center sub-bass kick at 80 Hz.
+        // Second half: center-panned lead vocal tone at 800 Hz.
+        for (let i = 0; i < length; i++) {
+            const t = i / rate;
+            if (t < 1) {
+                const wide = 0.4 * Math.sin(2 * Math.PI * 1_200 * t);
+                const bass = 0.4 * Math.sin(2 * Math.PI * 80 * t);
+                left[i] = bass + wide;
+                right[i] = bass - wide;
+            } else {
+                const vocal = 0.45 * Math.sin(2 * Math.PI * 800 * t);
+                left[i] = vocal;
+                right[i] = vocal;
+            }
+        }
+        const data = calculateSpectrogram([left, right], rate);
+        expect(data.hasStereoVocal).toBe(true);
+        expect(data.vocalMask).toBeDefined();
+        expect(data.vocalStrength).toBeDefined();
+
+        const strength = data.vocalStrength!;
+        const frameRate = rate / data.hop;
+        const backingFrame = Math.floor(0.5 * frameRate);
+        const vocalFrame = Math.floor(1.5 * frameRate);
+        expect(strength[vocalFrame]).toBeGreaterThan(180);
+        expect(strength[backingFrame]).toBeLessThan(60);
+
+        const bands = data.vocalBands!;
+        const bassBand = bands - 1;
+        expect(data.vocalMask![vocalFrame * bands + bassBand]).toBe(0);
+    });
+
+    it("treats dual-mono stereo files as mono fallback and leaves silence at zero vocal strength", () => {
+        const rate = 24_000;
+        const quiet = calculateSpectrogram([new Float32Array(2_048)], rate);
+        expect(quiet.vocalStrength?.every((value) => value === 0)).toBe(true);
+
+        const mono = Float32Array.from({ length: rate }, (_, i) => 0.4 * Math.sin(2 * Math.PI * 600 * i / rate));
+        const dualMono = calculateSpectrogram([mono, mono], rate);
+        expect(dualMono.hasStereoVocal).toBe(false);
+        expect(dualMono.vocalMask).toBeUndefined();
+        expect(Math.max(...dualMono.vocalStrength!)).toBeGreaterThan(180);
+    });
 });
